@@ -29,16 +29,28 @@ uv run --frozen python analyze_audio.py \
   --start 0:30 --duration 0:30 --dry-run
 ~~~
 
-Set the API key for this terminal session without placing it in shell history:
+Open the .env file next to analyze_audio.py and fill in the key:
 
-~~~bash
-read -rsp "Gemini API key: " GEMINI_API_KEY
-export GEMINI_API_KEY
-printf '\n'
+~~~dotenv
+GEMINI_API_KEY=your_actual_key
 ~~~
 
-A Windows environment variable does not automatically become a WSL variable.
-Set the key in the same WSL terminal session where you run the analysis.
+On Windows the file is:
+C:\Users\achru\code\scripts\audio-analysis\.env
+
+The same file is used from WSL and Windows. It is ignored by Git and is read
+relative to the script, regardless of your terminal's current directory.
+The script reads only this file for its API key; it does not read or set global
+GEMINI_API_KEY or GOOGLE_API_KEY variables. Quotes and comments are supported.
+
+If you previously exported a key in your open WSL terminal, clear it there:
+
+~~~bash
+unset GEMINI_API_KEY
+~~~
+
+The temporary export was only in that terminal, so another process cannot clear
+it for you. Closing that terminal also discards the variable.
 
 Analyze a recording:
 
@@ -82,13 +94,12 @@ A WSL .venv cannot be used by Windows Python; use a separate environment:
 Set-Location C:\Users\achru\code\scripts\audio-analysis
 $env:UV_PROJECT_ENVIRONMENT = ".venv-windows"
 uv sync --frozen
-$secret = Read-Host "Gemini API key" -AsSecureString
-$env:GEMINI_API_KEY = [Net.NetworkCredential]::new("", $secret).Password
 uv run --frozen python analyze_audio.py "C:\Users\achru\Downloads\remi-wolf" --dry-run
 ~~~
 
 ## Behavior and limits
 
+- Credential source: the program-local .env file only, with GEMINI_API_KEY.
 - Default model: gemini-4-hydrogen; configurable with --model.
 - Uses the current Interactions API via the pinned official Google SDK.
 - Extracts metadata-free MP3 at 192 kbps and 48 kHz; preserves mono/stereo.

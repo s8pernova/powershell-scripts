@@ -8,7 +8,6 @@ import glob
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -19,9 +18,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from dotenv import dotenv_values
 from google import genai
 from google.genai import _interactions, types
 
+ENV_FILE = Path(__file__).resolve().with_name(".env")
 DEFAULT_MODEL = "gemini-4-hydrogen"
 MAX_AUDIO_BYTES = 14 * 1024 * 1024
 AUDIO_BITRATE = 192_000
@@ -250,6 +251,22 @@ def prepare_audio(
     )
 
 
+def read_api_key(env_path: Path | None = None) -> str:
+    """Read the program-specific key without modifying the process environment."""
+    env_path = ENV_FILE if env_path is None else env_path
+    if not env_path.is_file():
+        raise AnalysisError(f"Create {env_path} and add GEMINI_API_KEY=your_key.")
+    with env_path.open(encoding="utf-8-sig") as handle:
+        values = dotenv_values(stream=handle, interpolate=False)
+    api_key = (values.get("GEMINI_API_KEY") or "").strip()
+    if not api_key or any(character.isspace() for character in api_key):
+        raise AnalysisError(
+            f"Set a nonempty GEMINI_API_KEY in {env_path}. "
+            "The key must be on one line without whitespace."
+        )
+    return api_key
+
+
 def create_client(api_key: str, timeout_seconds: float) -> genai.Client:
     """Create a Gemini client with explicit timeouts and no automatic retries."""
     return genai.Client(
@@ -373,18 +390,15 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    api_key: str | None = None
     run_directory: Path | None = None
     try:
         if args.duration is not None and args.duration <= 0:
             raise AnalysisError("--duration must be greater than zero.")
         if not args.question.strip():
             raise AnalysisError("--question must not be empty.")
-        if not args.dry_run and not api_key:
-            raise AnalysisError(
-                "Set GEMINI_API_KEY (or GOOGLE_API_KEY) before analysis. "
-                "Use --dry-run to verify local processing without a key."
-            )
+        if not args.dry_run:
+            api_key = read_api_key()
         for executable in ("ffmpeg", "ffprobe"):
             if shutil.which(executable) is None:
                 raise AnalysisError(f"{executable} is required on PATH.")

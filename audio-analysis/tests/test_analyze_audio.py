@@ -92,6 +92,10 @@ class AnalysisTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="audio-analysis-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+        self.env_path = self.root / ".env"
+        env_patch = patch("analyze_audio.ENV_FILE", self.env_path)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.source = self.root / "space [clip].wav"
         with wave.open(str(self.source), "wb") as audio:
             audio.setnchannels(2)
@@ -223,7 +227,7 @@ class AnalysisTests(unittest.TestCase):
         ):
             code = app.main([str(self.source), "--output-dir", str(output)])
         self.assertEqual(code, 1)
-        self.assertIn("Set GEMINI_API_KEY", err.getvalue())
+        self.assertIn("GEMINI_API_KEY", err.getvalue())
         self.assertFalse(output.exists())
 
     def test_dry_run_constructs_no_api_client(self):
@@ -257,6 +261,31 @@ class AnalysisTests(unittest.TestCase):
             app.collect_sources([str(self.root / "*.wav"), str(self.source)]),
             [self.source.resolve()],
         )
+
+    def test_env_key_is_local_and_does_not_modify_environment(self):
+        self.env_path.write_text("GEMINI_API_KEY=local-test-key\n", encoding="utf-8")
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "global-test-key"}):
+            self.assertEqual(app.read_api_key(), "local-test-key")
+            self.assertEqual(os.environ["GEMINI_API_KEY"], "global-test-key")
+
+    def test_missing_env_does_not_use_global_credentials(self):
+        with patch.dict(
+            os.environ, {"GEMINI_API_KEY": "global-key", "GOOGLE_API_KEY": "other-key"}
+        ):
+            with self.assertRaisesRegex(app.AnalysisError, "Create"):
+                app.read_api_key()
+
+    def test_env_supports_quotes_comments_and_windows_bom(self):
+        self.env_path.write_text(
+            '# Local key\nGEMINI_API_KEY="local-test-key" # comment\n',
+            encoding="utf-8-sig",
+        )
+        self.assertEqual(app.read_api_key(), "local-test-key")
+
+    def test_empty_env_key_rejected(self):
+        self.env_path.write_text("GEMINI_API_KEY=\n", encoding="utf-8")
+        with self.assertRaisesRegex(app.AnalysisError, "nonempty"):
+            app.read_api_key()
 
     def test_time_formats(self):
         self.assertEqual(app.timestamp("1:02.5"), 62.5)
