@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 from dotenv import dotenv_values
 from google import genai
 from google.genai import _interactions, types
@@ -274,6 +275,7 @@ def create_client(api_key: str, timeout_seconds: float) -> genai.Client:
         vertexai=False,
         http_options=types.HttpOptions(
             timeout=int(timeout_seconds * 1000),
+            httpx_client=httpx.Client(timeout=timeout_seconds, http2=False),
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )

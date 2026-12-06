@@ -102,6 +102,9 @@ uv run --frozen python analyze_audio.py "C:\Users\achru\Downloads\remi-wolf" --d
 - Credential source: the program-local .env file only, with GEMINI_API_KEY.
 - Default model: gemini-4-hydrogen; configurable with --model.
 - Uses the current Interactions API via the pinned official Google SDK.
+- Uses the SDK-supported HTTPX transport with HTTP/1.1 and normal TLS certificate
+  verification. This avoids a TLS record failure observed with its default
+  HTTPX2 transport in this environment. Automatic retries remain disabled.
 - Extracts metadata-free MP3 at 192 kbps and 48 kHz; preserves mono/stereo.
   Surround audio is rejected instead of being silently downmixed.
 - Does not transmit filenames, paths, tags or artwork. It sends the question
